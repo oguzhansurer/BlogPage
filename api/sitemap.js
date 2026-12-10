@@ -15,7 +15,7 @@ module.exports = async (req, res) => {
       const modified = date && Number.isFinite(date.getTime()) ? '<lastmod>'+date.toISOString()+'</lastmod>' : '';
       entries.push('<url><loc>'+escapeText(location)+'</loc>'+modified+'</url>');
     }
-    cache(res,'article-lists');
+    
     res.setHeader('Content-Type','application/xml; charset=utf-8');
     return res.send('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+entries.join('')+'</urlset>');
   } catch { return res.status(503).end(); }

@@ -412,3 +412,14 @@ header.nav .navlinks a, .article-back, .footer a, .adminbar > .tinybtn {
   }
   .story-card-shell { grid-template-columns: minmax(0, 1fr) 44px; }
 }
+a.hpr-mark{text-decoration:none}
+#hprGate{max-width:30rem;margin:2rem auto;padding:2rem}
+#hprCards{margin-top:1.5rem}
+.private-card{position:relative;isolation:isolate;overflow:hidden;display:flex;flex-direction:column;justify-content:center;aspect-ratio:9/16;padding:clamp(20px,3vw,40px);background:#361722;border:1px solid #aa7c87;border-radius:22px;color:#ffefdf;text-decoration:none}
+.private-card img{position:absolute;inset:-4%;width:108%;height:108%;object-fit:cover;filter:blur(8px) brightness(.42);z-index:-1}
+.private-card img:not([src]){display:none}
+.private-card h2{font:bold italic clamp(24px,3vw,42px)/1.15 Georgia,serif}
+.private-card i{position:absolute;right:24px;bottom:22px}
+#visibilityField select{padding:.75rem;border-radius:.5rem;max-width:100%}
+#pdfStatus{display:inline-block;margin:.5rem}
+[hidden]#hprGate,[hidden]#hprLock,[hidden]#visibilityField{display:none}

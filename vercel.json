@@ -105,5 +105,7 @@
     "api/article.js": {
       "includeFiles": "lib/article-template.html"
     }
-  }
+  },
+  "buildCommand": "node lib/build-pdf.cjs",
+  "outputDirectory": "public"
 }

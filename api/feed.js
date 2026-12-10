@@ -1,3 +1,4 @@
+const {cover}=require('../lib/hpr');
 const { published, rows, cache, cardFields, profileFields } = require('../lib/published');
 module.exports = async (req, res) => {
   res.setHeader('Cache-Control','no-store');
@@ -12,7 +13,8 @@ module.exports = async (req, res) => {
       data = await published({ select:cardFields, is_short:kind === 'notes' ? 'eq.true':'eq.false',
         ...(kind === 'latest' ? {limit:3} : {}) }, kind !== 'latest');
     } else return res.status(404).end();
-    cache(res, kind === 'profile' ? 'profile' : 'article-lists');
+    if(Array.isArray(data)) data=data.map(cover);
+    if(kind!=='notes') cache(res, kind === 'profile' ? 'profile' : 'article-lists');
     return res.json(data);
   } catch {
     return res.status(503).json({error:'İçerik şu anda alınamadı.'});

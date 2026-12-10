@@ -1,3 +1,4 @@
+const {privateRows,cover}=require('../lib/hpr');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { published, cache, escapeText, origin, cardFields } = require('../lib/published');
@@ -12,11 +13,12 @@ module.exports = async (req, res) => {
   const slug = req.query.id;
   function message(status, title) {
     res.setHeader('X-Robots-Tag','noindex');
-    return res.status(status).send(template.replace('id="articleView"></article>', 'id="articleMessage"><h1>'+title+'</h1>'+back+'</article>'));
+    return res.status(status).send(template.replace('id="articleView"></article>', 'id="articleMessage"><h1>'+title+'</h1><a class="article-back" href="/hpr?not='+encodeURIComponent(typeof slug==='string'?slug:'')+'">H.P.R özel alanını aç</a> '+back+'</article>'));
   }
   if (typeof slug !== 'string' || !slug || slug.length > 500) return message(404,'Bu yazı bulunamadı');
   try {
-    const [post] = await published({select:cardFields+',body,source_title,source_date,source_publisher,source_url',slug:'eq.'+slug,limit:1});
+    const params = {select:cardFields+',visibility,body,source_title,source_date,source_publisher,source_url',slug:'eq.'+slug,limit:1};
+    const post=cover((await published(params))[0] || (await privateRows(req,params))[0]);
     if (!post) return message(404,'Bu yazı bulunamadı');
     const pageUrl = origin + '/makale/' + encodeURIComponent(post.slug);
     let canonical = pageUrl;
@@ -37,7 +39,8 @@ module.exports = async (req, res) => {
       .replace(/(<meta property="og:url" content=")[^"]*/,(_,start)=>start+escapeText(pageUrl))
       .replace(/(<meta (?:property|name)="(?:og|twitter):image" content=")[^"]*/g,(_,start)=>start+escapeText(post.image_url))
       .replace(placeholder,()=>'<script type="application/json" id="publishedArticle">'+data+'</script>'+placeholder+content);
-    cache(res,'post-'+encodeURIComponent(slug).slice(0,220));
+    if(post.visibility==='private') res.setHeader('X-Robots-Tag','noindex, nofollow');
+    if(!post.is_short) cache(res,'post-'+encodeURIComponent(slug).slice(0,220));
     return res.send(html);
   } catch { return message(503,'Yazı şu anda yüklenemedi'); }
 };

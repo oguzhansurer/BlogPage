@@ -8,9 +8,9 @@ declare gate hpr_private.gate; token text;
 begin
  select * into gate from hpr_private.gate where id for update;
  if not found then return null; end if;
- if gate.window_start < now()-interval '1 minute' then update hpr_private.gate set failures=0, window_start=now(); gate.failures:=0; end if;
+ if gate.window_start < now()-interval '1 minute' then update hpr_private.gate set failures=0, window_start=now() where id=true; gate.failures:=0; end if;
  if gate.failures>=10 then return null; end if;
- if pin is null or length(pin)<>6 or extensions.crypt(pin,gate.pin_hash)<>gate.pin_hash then update hpr_private.gate set failures=failures+1; return null; end if;
+ if pin is null or length(pin)<>6 or extensions.crypt(pin,gate.pin_hash)<>gate.pin_hash then update hpr_private.gate set failures=failures+1 where id=true; return null; end if;
  token:=encode(extensions.gen_random_bytes(32),'hex');
  delete from hpr_private.sessions where expires_at<=now();
  insert into hpr_private.sessions values(extensions.digest(token,'sha256'),now()+interval '8 hours');
@@ -27,5 +27,8 @@ grant execute on function public.hpr_login(text),public.hpr_logout(),public.hpr_
 alter policy "Public can read published articles" on public.articles using (published and (visibility='professional' or (select public.hpr_session_valid())));
 alter policy "Signed-in users can read visible articles" on public.articles using ((select public.is_site_admin()) or (published and (visibility='professional' or (select public.hpr_session_valid()))));
 insert into storage.buckets(id,name,public) values ('note-covers','note-covers',false);
-create policy "Read visible note covers" on storage.objects for select to anon,authenticated using(bucket_id='note-covers' and (exists(select from public.articles where image_url='hpr-cover/'||storage.objects.name) or (select public.is_site_admin())));
+create policy "Read visible note covers" on storage.objects for select to anon,authenticated using(bucket_id='note-covers' and (exists(select from public.articles where image_url='hpr-cover/'||storage.objects.name)));
 create policy "Admin adds note covers" on storage.objects for insert to authenticated with check(bucket_id='note-covers' and (select public.is_site_admin()));
+
+create policy "Admins can inspect uploaded note covers" on storage.objects for select to authenticated using(bucket_id='note-covers' and (select public.is_site_admin()));
+create policy "Admins inspect blog covers" on storage.objects for select to authenticated using(bucket_id='blog-covers' and (select public.is_site_admin()));

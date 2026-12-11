@@ -183,12 +183,66 @@ function initAdmin(){const login=$('#loginForm');if(!login)return;const loginMsg
  login.onsubmit=async e=>{e.preventDefault();loginMsg.textContent='Giriş yapılıyor…';const {data,error}=await db.auth.signInWithPassword({email:$('#email').value.trim(),password:$('#password').value});if(error){loginMsg.textContent='Giriş başarısız. E-posta ve şifreyi kontrol et.';return}const {data:admin,error:adminError}=await db.from('site_admins').select('user_id').eq('user_id',data.user.id).maybeSingle();if(adminError||!admin){await db.auth.signOut();loginMsg.textContent='Bu hesap yönetici olarak eklenmemiş. README’deki son kurulum adımını tamamla.';return}loginBox.hidden=true;dashboard.hidden=false;await loadAdmin()};
  async function loadAdmin(){const form=$('#profileForm');const [{data:rows,error:articlesError},{data:p,error:profileError}]=await Promise.all([db.from('articles').select('*').order('created_at',{ascending:false}),db.from('site_profile').select('*').eq('id',1).maybeSingle()]);if(articlesError||profileError){$('#profileMsg').textContent='İçerik alınamadı. Supabase SQL kurulumunu ve yönetici kaydını kontrol et.';return}articles=rows||[];profile=p||demoProfile;form.elements.about.value=profile.about||'';form.elements.education.value=(profile.education||[]).map(x=>(x.year||'')+' | '+(x.institution||'')).join('\n');form.elements.expertise.value=(profile.expertise||[]).join('\n');form.elements.contactEmail.value=profile.contact_email||'';form.elements.instagramUrl.value=profile.instagram_url||'';form.elements.linkedinUrl.value=profile.linkedin_url||'';const cvStatus=$('#cvPdfStatus');if(cvStatus)cvStatus.textContent=profile.cv_pdf_url?'Yüklü PDF: '+profile.cv_pdf_url:'Henüz PDF yüklenmedi.';const portraitStatus=$('#portraitPhotoStatus');if(portraitStatus)portraitStatus.textContent=profile.portrait_url?'Mevcut fotoğraf yayında. Yeni fotoğraf seçerek değiştirebilirsiniz.':'Henüz portre fotoğrafı eklenmedi.';drawAdminList()}
  function drawAdminList(){const list=$('#articleList');list.innerHTML=articles.map(a=>'<li><span>'+esc(a.title)+(a.is_short?' <small class="short-type">'+(a.visibility==='private'?'Özel':'Profesyonel')+'</small>':'')+'</span><span class="admin-actions"><button type="button" data-edit="'+esc(a.id)+'">Düzenle</button><button type="button" data-delete="'+esc(a.id)+'">Sil</button></span></li>').join('')||'<li>Henüz makale yok.</li>';list.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>editArticle(b.dataset.edit));list.querySelectorAll('[data-delete]').forEach(b=>b.onclick=async()=>{if(!confirm('Bu makale silinsin mi?'))return;const {error}=await db.from('articles').delete().eq('id',b.dataset.delete);if(error){$('#profileMsg').textContent='Makale silinemedi.';return}$('#profileMsg').textContent='Makale silindi.';await refreshPublicContent('post',articles.find(a=>a.id===b.dataset.delete)?.slug);await loadAdmin()})}
- function editArticle(id){const a=articles.find(x=>x.id===id),f=$('#articleForm');f.elements.id.value=a.id;f.elements.title.value=a.title;f.elements.category.value=a.category;f.elements.description.value=a.description;f.elements.body.value=a.body;f.elements.image.value=/^(data:|hpr-cover\/)/.test(a.image_url||'')?'':(a.image_url||'');f.elements.imageFile.value='';f.elements.sourceTitle.value=a.source_title||'';f.elements.sourceAuthor.value=a.source_author||'';f.elements.sourcePublisher.value=a.source_publisher||'';f.elements.sourceDate.value=a.source_date||'';f.elements.sourceUrl.value=a.source_url||'';f.elements.isShort.checked=Boolean(a.is_short);f.elements.visibility.value=a.visibility||'professional';$('#visibilityField').hidden=!a.is_short;$('#formTitle').textContent='Makaleyi düzenle';$('#saveArticle').textContent='Değişiklikleri kaydet';$('#cancelEdit').hidden=false;f.scrollIntoView({behavior:'smooth',block:'start'})}
+ function editArticle(id){const a=articles.find(x=>x.id===id),f=$('#articleForm');if(!a||$('#saveArticle').disabled)return;f.elements.id.value=a.id;f.elements.title.value=a.title;f.elements.category.value=a.category;f.elements.description.value=a.description;f.elements.body.value=a.body;f.elements.image.value=/^(data:|hpr-cover\/)/.test(a.image_url||'')?'':(a.image_url||'');f.elements.imageFile.value='';f.elements.sourceTitle.value=a.source_title||'';f.elements.sourceAuthor.value=a.source_author||'';f.elements.sourcePublisher.value=a.source_publisher||'';f.elements.sourceDate.value=a.source_date||'';f.elements.sourceUrl.value=a.source_url||'';f.elements.isShort.checked=Boolean(a.is_short);f.elements.visibility.value=a.visibility||'professional';$('#visibilityField').hidden=!a.is_short;$('#formTitle').textContent='Makaleyi düzenle';$('#saveArticle').textContent='Değişiklikleri kaydet';$('#cancelEdit').hidden=false;f.scrollIntoView({behavior:'smooth',block:'start'})}
  function resetArticle(){const f=$('#articleForm');f.reset();$('#visibilityField').hidden=true;f.elements.id.value='';$('#formTitle').textContent='Yeni makale';$('#saveArticle').textContent='Makaleyi yayınla';$('#cancelEdit').hidden=true}
  $('#cancelEdit').onclick=resetArticle;
  $('#articleForm').elements.isShort.onchange=e=>{$('#visibilityField').hidden=!e.target.checked};
- $('#articleForm').onsubmit=async e=>{e.preventDefault();const f=e.currentTarget,id=f.elements.id.value,old=articles.find(a=>a.id===id),file=f.elements.imageFile.files[0];$('#profileMsg').textContent='Makale kaydediliyor…';let imageUrl=f.elements.image.value.trim()||(old?.image_url||'');const privateNote=f.elements.isShort.checked&&f.elements.visibility.value==='private';if(privateNote){try{imageUrl=await protectedCover(imageUrl,file)}catch{$('#profileMsg').textContent='Kapak özel alana aktarılamadı. Görseli dosya olarak seçip yeniden kaydet.';return}}else if(file){const safeName=file.name.toLowerCase().replace(/[^a-z0-9._-]+/g,'-'),path=Date.now()+'-'+safeName;const {error:uploadError}=await db.storage.from('blog-covers').upload(path,file,{contentType:file.type,upsert:false});if(uploadError){$('#profileMsg').textContent='Görsel yüklenemedi: '+uploadError.message;return}imageUrl=db.storage.from('blog-covers').getPublicUrl(path).data.publicUrl}
- const values={slug:old?.slug||slugify(f.elements.title.value)||('makale-'+Date.now()),title:f.elements.title.value.trim(),category:f.elements.category.value.trim(),description:f.elements.description.value.trim(),body:f.elements.body.value.trim(),image_url:imageUrl,source_title:f.elements.sourceTitle.value.trim(),source_author:f.elements.sourceAuthor.value.trim(),source_publisher:f.elements.sourcePublisher.value.trim(),source_date:f.elements.sourceDate.value.trim(),source_url:safeExternalUrl(f.elements.sourceUrl.value.trim()),visibility:f.elements.isShort.checked?f.elements.visibility.value:'professional',is_short:f.elements.isShort.checked,published:true,updated_at:new Date().toISOString()};let result=id?await db.from('articles').update(values).eq('id',id):await db.from('articles').insert(values);if(result.error){$('#profileMsg').textContent='Makale kaydedilemedi: '+result.error.message;return}$('#profileMsg').textContent='Makale kaydedildi.';await refreshPublicContent('post',values.slug);if(privateNote&&old)await retireOldCover(old,imageUrl);resetArticle();await loadAdmin()};
+
+ $('#articleForm').onsubmit=async event=>{
+  event.preventDefault();
+  const form=event.currentTarget, button=$('#saveArticle'), status=$('#profileMsg');
+  if(button.disabled)return;
+  const fields=form.elements, id=fields.id.value, old=articles.find(a=>String(a.id)===id);
+  if(id&&!old){status.textContent='Yazı bulunamadı. İçerik Masası’nı yenile.';return}
+  const values={
+    title:fields.title.value.trim(),
+    category:fields.category.value.trim(),
+    description:fields.description.value.trim(),
+    body:fields.body.value.trim(),
+    source_title:fields.sourceTitle.value.trim(),
+    source_author:fields.sourceAuthor.value.trim(),
+    source_publisher:fields.sourcePublisher.value.trim(),
+    source_date:fields.sourceDate.value.trim(),
+    source_url:safeExternalUrl(fields.sourceUrl.value.trim()),
+    is_short:fields.isShort.checked,
+    visibility:fields.isShort.checked?fields.visibility.value:'professional',
+    published:true
+  };
+  if(!values.title||!values.category||!values.description||!values.body){
+    status.textContent='Başlığı, kategoriyi, kısa açıklamayı ve tam metni doldur.';
+    return;
+  }
+  const file=fields.imageFile.files[0];
+  let imageUrl=fields.image.value.trim()||old?.image_url||'';
+  values.slug=old?.slug||slugify(values.title)||('makale-'+Date.now());
+  const privateNote=values.visibility==='private';
+  status.textContent='Yazı kaydediliyor…';
+  button.disabled=true;
+  for(const control of form.elements)control.disabled=true;
+  try{
+    if(privateNote){
+      try{imageUrl=await protectedCover(imageUrl,file)}
+      catch{throw new Error('Kapak özel alana aktarılamadı. Görseli dosya olarak seçip yeniden kaydet.')}
+    }else if(file){
+      const path=crypto.randomUUID()+'-'+file.name.toLowerCase().replace(/[^a-z0-9._-]+/g,'-');
+      const {error}=await db.storage.from('blog-covers').upload(path,file,{contentType:file.type});
+      if(error)throw new Error('Görsel yüklenemedi: '+error.message);
+      imageUrl=db.storage.from('blog-covers').getPublicUrl(path).data.publicUrl;
+    }
+    values.image_url=imageUrl;
+    values.updated_at=new Date().toISOString();
+    let query=id?db.from('articles').update(values).eq('id',id).eq('updated_at',old.updated_at):db.from('articles').insert(values);
+    const {data,error}=await query.select('id').maybeSingle();
+    if(error)throw new Error('Yazı kaydedilemedi: '+error.message);
+    if(!data)throw new Error('Bu yazı başka bir oturumda değiştirildi. En güncel kaydı açıp tekrar dene.');
+    status.textContent='Yazı kaydedildi.';
+    await refreshPublicContent('post',values.slug);
+    if(privateNote&&old)await retireOldCover(old,imageUrl);
+    resetArticle();await loadAdmin();
+  }catch(error){status.textContent=error.message||'Yazı kaydedilemedi.'}
+  finally{for(const control of form.elements)control.disabled=false}
+ };
+
  $('#profileForm').onsubmit=async e=>{e.preventDefault();const f=new FormData(e.currentTarget);const status=$('#profileMsg');status.textContent='Bilgiler kaydediliyor…';let cvUrl=profile.cv_pdf_url||null,cvPath=profile.cv_pdf_path||null,portraitUrl=profile.portrait_url||'',portraitPath=profile.portrait_path||'',newPortraitPath='';const portraitFile=f.get('portraitPhoto');if(portraitFile&&portraitFile.size){const allowed={'image/jpeg':'.jpg','image/png':'.png','image/webp':'.webp','image/avif':'.avif'};if(!allowed[portraitFile.type]){status.textContent='JPG, PNG, WebP veya AVIF biçiminde bir fotoğraf seç.';return}if(portraitFile.size>5*1024*1024){status.textContent='Fotoğraf dosyası 5 MB sınırını aşamaz.';return}const access=await ensureAdminStorageAccess();if(!access.ok){status.textContent=access.message;return}newPortraitPath='profile/portrait-'+Date.now()+allowed[portraitFile.type];const {error:portraitError}=await db.storage.from('blog-covers').upload(newPortraitPath,portraitFile,{contentType:portraitFile.type,upsert:false});if(portraitError){status.textContent='Fotoğraf yüklenemedi: '+portraitError.message;return}portraitUrl=db.storage.from('blog-covers').getPublicUrl(newPortraitPath).data.publicUrl+'?v='+Date.now();portraitPath=newPortraitPath}const pdf=f.get('cvPdf');if(pdf&&pdf.size){if(pdf.type!=='application/pdf'){status.textContent='Lütfen PDF dosyası seç.';if(newPortraitPath)await db.storage.from('blog-covers').remove([newPortraitPath]);return}if(pdf.size>15*1024*1024){status.textContent='PDF dosyası 15 MB sınırını aşamaz.';if(newPortraitPath)await db.storage.from('blog-covers').remove([newPortraitPath]);return}const access=await ensureAdminStorageAccess();if(!access.ok){status.textContent=access.message;if(newPortraitPath)await db.storage.from('blog-covers').remove([newPortraitPath]);return}const nextPath='cv/ozgecmis-'+Date.now()+'.pdf';const {error:uploadError}=await db.storage.from('professional-cv').upload(nextPath,pdf,{contentType:'application/pdf',upsert:false});if(uploadError){status.textContent='PDF yüklenemedi: '+uploadError.message;if(newPortraitPath)await db.storage.from('blog-covers').remove([newPortraitPath]);return}cvUrl=db.storage.from('professional-cv').getPublicUrl(nextPath).data.publicUrl;cvPath=nextPath}const values={id:1,about:f.get('about'),education:f.get('education').split('\n').filter(Boolean).map(line=>{const [year,...rest]=line.split('|').map(x=>x.trim());return{year:year||'',institution:rest.join(' | ')}}),expertise:f.get('expertise').split('\n').map(x=>x.trim()).filter(Boolean),contact_email:f.get('contactEmail').trim(),instagram_url:f.get('instagramUrl').trim(),linkedin_url:validLinkedInUrl(f.get('linkedinUrl').trim()),cv_pdf_url:cvUrl,cv_pdf_path:cvPath,portrait_url:portraitUrl,portrait_path:portraitPath,updated_at:new Date().toISOString()};const {error}=await db.from('site_profile').upsert(values,{onConflict:'id'});if(error&&newPortraitPath)await db.storage.from('blog-covers').remove([newPortraitPath]);status.textContent=error?'Bilgiler kaydedilemedi: '+error.message:'Bilgiler ve özgeçmiş PDF kaydedildi.';if(!error){await refreshPublicContent('profile');if(profile.portrait_path&&portraitPath!==profile.portrait_path)await db.storage.from('blog-covers').remove([profile.portrait_path]);if(profile.cv_pdf_path&&cvPath!==profile.cv_pdf_path)await db.storage.from('professional-cv').remove([profile.cv_pdf_path]);await loadAdmin()}};
  $('#logout').onclick=async()=>{await db.auth.signOut();location.reload()};
 }

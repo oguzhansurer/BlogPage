@@ -530,14 +530,11 @@ async function retireOldCover(old,newUrl){
   const removed=await db.storage.from('blog-covers').remove([objectPath]);
   if(removed.error)$('#profileMsg').textContent+=' Önceki açık kapak dosyası kaldırılamadı.';
 }
-async function initPrivateNotes(){
+function initPrivateNotes(){
   const gate=$('#hprGate');if(!gate)return;
   const status=$('#hprStatus'),lock=$('#hprLock'),cards=$('#hprCards');
-  async function show(){
-    const response=await fetch('/api/hpr',{cache:'no-store'});
-    if(response.status===401){gate.hidden=false;lock.hidden=true;cards.replaceChildren();return}
-    if(!response.ok)throw new Error();
-    const rows=await response.json();gate.hidden=true;lock.hidden=false;
+  function show(rows){
+    gate.hidden=true;lock.hidden=false;
     const next=new URLSearchParams(location.search).get('not');
     if(next&&rows.some(item=>item.slug===next)){location.replace('/makale/'+encodeURIComponent(next));return}
     status.textContent=rows.length?'':'Henüz özel not yok.';
@@ -552,14 +549,18 @@ async function initPrivateNotes(){
     }
   }
   gate.onsubmit=async event=>{
-    event.preventDefault();status.textContent='';
+    event.preventDefault();
+    const button=gate.querySelector('button');
+    if(button.disabled)return;
+    button.disabled=true;status.textContent='Notlar açılıyor…';
     try{const response=await fetch('/api/hpr',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pin:$('#hprPin').value})});
       if(!response.ok){status.textContent='Giriş yapılamadı. Şifreyi kontrol edip tekrar deneyebilirsin.';return}
-      gate.reset();await show();
+      const rows=await response.json();
+      gate.reset();show(rows);
     }catch{status.textContent='Özel alana şu anda ulaşılamıyor.'}
+    finally{button.disabled=false}
   };
   lock.onclick=async()=>{try{const result=await fetch('/api/hpr',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({logout:true})});if(!result.ok)throw new Error();location.replace('/hpr')}catch{status.textContent='Oturum kapatılamadı.'}};
-  await show();
 }
 let pdfLibrary;
 function loadScript(src){return new Promise((resolve,reject)=>{const s=document.createElement('script');s.src=src;s.onload=resolve;s.onerror=reject;document.head.append(s)})}
@@ -593,7 +594,7 @@ async function downloadWriting(article){
     status.textContent='';
   }catch(error){status.textContent=' '+(error.message||'PDF hazırlanamadı. Lütfen tekrar dene.')}finally{button.disabled=false}
 }
-initPrivateNotes().catch(()=>showReadError('#hprStatus'));
+initPrivateNotes();
 addEventListener('pageshow',event=>{if(event.persisted&&($('#hprGate')||$('#publishedArticle')?.textContent.includes('"visibility":"private"')))location.reload()});
 
 })();
